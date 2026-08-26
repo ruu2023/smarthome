@@ -5,6 +5,11 @@ services:
     restart: always
     env_file:
       - .env
+    environment:
+      SCHEDULER_DATABASE_URL: sqlite:////data/schedules.sqlite
+      SCHEDULER_TIMEZONE: Asia/Tokyo
+    volumes:
+      - scheduler-data:/data
     ports:                  # 👈 ホストからテストできるように追記
       - "4567:4567"
     healthcheck:
@@ -20,3 +25,6 @@ services:
 networks:
   tunnel-net:
     external: true
+
+volumes:
+  scheduler-data:

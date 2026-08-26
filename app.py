@@ -5,6 +5,7 @@ import threading
 from typing import Optional
 from flask import Flask, Response, request
 from dotenv import load_dotenv
+from scheduler_api import create_scheduler, register_scheduler_api
 
 # Meross SDK のインポート
 from meross_iot.http_api import MerossHttpClient
@@ -15,6 +16,9 @@ from meross_iot.model.enums import Namespace
 load_dotenv()
 
 app = Flask(__name__)
+
+scheduler = create_scheduler()
+register_scheduler_api(app, scheduler)
 
 
 @app.get('/health')

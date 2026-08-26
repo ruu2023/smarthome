@@ -2,3 +2,5 @@ Flask
 python-dotenv
 meross_iot
 broadlink
+APScheduler~=3.11.0
+SQLAlchemy~=2.0

@@ -33,3 +33,32 @@ cd /home/win-note/smarthome
 docker compose ps
 docker compose logs --tail=100 -f smart-home-app
 ```
+
+## Scheduling API
+
+Schedules use the `Asia/Tokyo` timezone by default and survive container restarts.
+Allowed actions are `light_on`, `light_off`, `light_brightness`,
+`light_temperature`, `aircon_on`, and `aircon_off`.
+
+Create a daily schedule using standard five-field cron syntax:
+
+```bash
+curl -X POST http://localhost:4567/schedules \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"morning-light","action":"light_brightness","value":40,"cron":"0 7 * * *"}'
+```
+
+Create a one-time schedule. A timestamp without an offset is interpreted as Japan time:
+
+```bash
+curl -X POST http://localhost:4567/schedules \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"aircon_on","run_at":"2026-08-27T18:30:00+09:00"}'
+```
+
+List or delete schedules:
+
+```bash
+curl http://localhost:4567/schedules
+curl -X DELETE http://localhost:4567/schedules/morning-light
+```

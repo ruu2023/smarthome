@@ -1,0 +1,13 @@
+.git
+.github
+.beads
+.agents
+.claude
+.codex
+.env
+__pycache__
+*.py[cod]
+.pytest_cache
+tests
+requirements-dev.txt
+README.md
