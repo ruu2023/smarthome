@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   smart-home-app:
     build: .
@@ -9,6 +7,12 @@ services:
       - .env
     ports:                  # 👈 ホストからテストできるように追記
       - "4567:4567"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4567/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
     networks:
       - default
       - tunnel-net

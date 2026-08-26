@@ -16,6 +16,12 @@ load_dotenv()
 
 app = Flask(__name__)
 
+
+@app.get('/health')
+def health():
+    """Liveness endpoint used by the deployment process."""
+    return {"status": "ok"}
+
 # ==================== 設定情報 ====================
 # [エアコン] RM4 mini の設定
 RM4_IP   = "192.168.40.191"
