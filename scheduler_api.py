@@ -22,6 +22,7 @@ ACTION_PATHS = {
     "light_temperature": "/light/temperature",
     "aircon_on": "/aircon/on",
     "aircon_off": "/aircon/off",
+    "aircon_heat24": "/aircon/heat24",
 }
 VALUE_ACTIONS = {"light_brightness", "light_temperature"}
 

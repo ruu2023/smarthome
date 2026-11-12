@@ -38,7 +38,8 @@ docker compose logs --tail=100 -f smart-home-app
 
 Schedules use the `Asia/Tokyo` timezone by default and survive container restarts.
 Allowed actions are `light_on`, `light_off`, `light_brightness`,
-`light_temperature`, `aircon_on`, and `aircon_off`.
+`light_temperature`, `aircon_on` (cooling 26°C), `aircon_heat24` (heating 24°C),
+and `aircon_off`.
 
 Create a daily schedule using standard five-field cron syntax:
 

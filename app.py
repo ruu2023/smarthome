@@ -31,6 +31,7 @@ def health():
 RM4_IP   = "192.168.40.191"
 HEX_ON   = "2600260168340d0d0d0e0d270c0d0d280d0d0c0e0c0e0c280d270c0e0c0d0d0d0e270c270d0d0e0d0d0d0c0e0c0d0d0d0d0e0d0d0c0e0c0d0d0d0d0e0d0d0c280c0d0d0d0e0d0c0e0c0e0c0d0d0d0e270c0e0c0d0d0d0e0d0d270c270d280c280c280d270c270d280c280c0d0d280d0d0c0e0c0d0d0d0d280c0e0c0e0c0d0d0e0d0d0c280c0d0d280c0e0c0e0c0d0d280d0d0c0e0c270e270c0e0c0e0c0d0d0e0d0d0c0e0c0e0c0d0d0e0d0d0c0e0c270d0d0e0d0d0d0c0e0c0d0d0d0e0d0d0d0c0e0c0e0c0d0d0e0d0d0c0e0c0e0c0d0d0e0d0d0d0d0c0e0c0e0c0e0d0d0d0d0c0e0c0e0c0d0e0d0d0d0d0d0c0e0c0d0e0d0d0d0d0d0c0e0c280d0d0d0d0c280c0e0d0d0d0d0d270c280d0d0d0d0c0e0c0e0d0d0d0d0d0d0c0e0c0e0d270d0d0d0d0c0e0c0e0d000d05"
 HEX_OFF  = "2600760067360c0e0c0d0d270d0e0c280c0d0d0d0d0d0d280b280d0d0c0f0c0e0c270d280c0e0c0d0d0d0d0d0d0d0d0e0c0e0c0d0d0d0d0d0c0f0c0e0c0d0d270c0f0c0e0c0d0d0d0d0d0d0d0d0e0c270d0d0d0d0d0e0c0e0c270d0d0c0f0c0e0c0d0d0d0d0d0c290b0e0d270d280c270d270c290c270d000d05"
+HEX_HEAT_24 = "2600260169350c0e0c0e0d280c0e0c280c0e0c0f0c0e0c280c280c0e0c0f0c0e0c280c280c0e0c0f0c0e0c0e0c0e0d0d0d0d0d0d0e0d0d0d0d0d0d0d0d0d0d270e0d0d0d0d0d0d0d0d0d0d0d0d0d0e270d0d0d0d0d0d0d0d0d280d270d280c290c280c280c280d280c280c0e0c280d0e0c0e0c0e0c0e0c280c0e0d0e0c0e0c0e0c0e0c280c0f0d270d0d0d0d0d270d280d270d270d0d0d0e0d0d0d270d0d0d0d0d0d0e0d0d0d0d0d0d0d0d0e0c0e0c290c0e0c0e0c0e0c0e0c0e0c0e0d0e0c0e0c0e0c0e0c0e0c0e0c0f0c0e0c0e0c0e0c0e0c0e0c0e0c0f0c0e0c0e0c0e0d0d0d0d0d0d0d0e0d0d0d0d0d0d0d0d0d0d0d0d0e0d0d0d0d0d0d270d0d0d0d0e270d0e0c0e0c0e0c280d280c280c0e0c0e0c0f0c0e0c0e0c280c0e0c0e0c290c280c0e0c0e0d0d0d000d05"
 # [照明] Meross の設定
 EMAIL = os.environ.get("MEROSS_EMAIL")
 PASSWORD = os.environ.get("MEROSS_PASSWORD")
@@ -248,5 +249,11 @@ def aircon_off():
     else:
         return Response("RM4 miniへの送信に失敗しました", status=500, mimetype='text/plain; charset=utf-8')
 
+@app.route('/aircon/heat24', methods=['POST'])
+def aircon_heat24():
+    if send_to_rm4(HEX_HEAT_24):
+        return Response("エアコンをオンにしました（暖房24度）", status=200, mimetype='text/plain; charset=utf-8')
+    else:
+        return Response("RM4 miniへの送信に失敗しました", status=500, mimetype='text/plain; charset=utf-8')
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=4567)
