@@ -5,3 +5,12 @@
 *.db
 .beads-credential-key
 .beads/proxieddb/
+
+# Local (mise) runtime
+.venv/
+data/
+__pycache__/
+.pytest_cache/
+
+# cloudflared tunnel credentials
+cloudflared/credentials.json

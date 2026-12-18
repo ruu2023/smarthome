@@ -10,21 +10,25 @@ services:
       SCHEDULER_TIMEZONE: Asia/Tokyo
     volumes:
       - scheduler-data:/data
-    ports:                  # 👈 ホストからテストできるように追記
-      - "4567:4567"
+    ports:
+      - "127.0.0.1:4567:4567"   # ホストからのテスト用。外部公開は cloudflared 経由のみ
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4567/health', timeout=2).read()"]
       interval: 10s
       timeout: 3s
       retries: 6
       start_period: 10s
-    networks:
-      - default
-      - tunnel-net
 
-networks:
-  tunnel-net:
-    external: true
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: smart-home-cloudflared
+    restart: always
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
+    depends_on:
+      smart-home-app:
+        condition: service_healthy
 
 volumes:
   scheduler-data:

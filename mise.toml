@@ -1,0 +1,19 @@
+[tools]
+python = "3.11"
+
+[env]
+_.python.venv = { path = ".venv", create = true }
+SCHEDULER_DATABASE_URL = "sqlite:///{{config_root}}/data/schedules.sqlite"
+SCHEDULER_TIMEZONE = "Asia/Tokyo"
+
+[tasks.install]
+description = "Install Python dependencies into .venv"
+run = "pip install -r requirements-dev.txt"
+
+[tasks.start]
+description = "Run the Flask app on port 4567"
+run = "python app.py"
+
+[tasks.test]
+description = "Run the test suite"
+run = "python -m pytest"

@@ -1,12 +1,15 @@
 # smarthome
 
 Flask API for controlling the home air conditioner and Meross light. The app runs on
-`win-note` with Docker Compose.
+the home server `omarchy` (192.168.0.50) with Docker Compose. It is exposed to the
+internet only through the bundled `cloudflared` service (Cloudflare Tunnel); the
+app port is bound to `127.0.0.1:4567` on the host.
 
 ## Deploy
 
-The server keeps its own untracked `.env` containing `MEROSS_EMAIL` and
-`MEROSS_PASSWORD`. The deploy script never copies or replaces that file.
+The server keeps its own untracked secrets: `.env` (containing `MEROSS_EMAIL` and
+`MEROSS_PASSWORD`) and `cloudflared/credentials.json` (tunnel credentials). The
+deploy script never copies or replaces those files.
 
 1. Commit and push the change to `origin/master`.
 2. From this repository, run:
@@ -15,10 +18,10 @@ The server keeps its own untracked `.env` containing `MEROSS_EMAIL` and
    ./scripts/deploy.sh
    ```
 
-The script connects to `win-note@100.109.170.11`, updates
-`/home/win-note/smarthome` using a fast-forward-only merge, rebuilds the Compose
-service, and waits for `/health` to respond. It refuses to deploy over server-side
-changes or when `.env` or the external Docker network `tunnel-net` is missing.
+The script connects to `ruu@192.168.0.50` over SSH, updates
+`/home/ruu/Projects/smarthome` using a fast-forward-only merge, rebuilds the Compose
+services, and waits for `/health` to respond. It refuses to deploy over server-side
+changes or when `.env` or `cloudflared/credentials.json` is missing.
 
 The target can be overridden when needed:
 
@@ -29,7 +32,7 @@ DEPLOY_HOST=user@host DEPLOY_DIR=/path/to/smarthome DEPLOY_BRANCH=master ./scrip
 Useful server-side commands:
 
 ```bash
-cd /home/win-note/smarthome
+cd /home/ruu/Projects/smarthome
 docker compose ps
 docker compose logs --tail=100 -f smart-home-app
 ```

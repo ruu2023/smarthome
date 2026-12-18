@@ -1,0 +1,6 @@
+tunnel: b368fbf8-e5d3-49fa-a263-65b688c684ef
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - hostname: srv118.ruu-dev.com
+    service: http://smart-home-app:4567
+  - service: http_status:404

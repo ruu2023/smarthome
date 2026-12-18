@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-DEPLOY_HOST="${DEPLOY_HOST:-win-note@100.109.170.11}"
-DEPLOY_DIR="${DEPLOY_DIR:-/home/win-note/smarthome}"
+DEPLOY_HOST="${DEPLOY_HOST:-ruu@192.168.0.50}"
+DEPLOY_DIR="${DEPLOY_DIR:-/home/ruu/Projects/smarthome}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-master}"
 
 printf 'Deploying origin/%s to %s:%s\n' "$DEPLOY_BRANCH" "$DEPLOY_HOST" "$DEPLOY_DIR"
@@ -29,8 +29,8 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-if ! docker network inspect tunnel-net >/dev/null 2>&1; then
-  echo "Refusing to deploy: Docker network 'tunnel-net' does not exist." >&2
+if [ ! -f cloudflared/credentials.json ]; then
+  echo "Refusing to deploy: $deploy_dir/cloudflared/credentials.json is missing." >&2
   exit 1
 fi
 
