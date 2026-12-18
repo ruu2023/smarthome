@@ -58,26 +58,29 @@ required):
 ./scripts/deploy-lambda.sh
 ```
 
-## Web page proxy (`cloudflare/web-proxy`)
+## Web page (`cloudflare/web-proxy`)
 
-The web page `smarthome.ruu-dev.com` (static htmx on ConoHa WING, behind Cloudflare
-Access) posts to `api/...`. A Cloudflare Worker on that hostname forwards `/api/*` to
-`https://srv118.ruu-dev.com` with the `/api` prefix removed and adds `X-Secret-Token`
-from the Worker secret `SMARTHOME_TOKEN` (set under Settings → Variables and Secrets;
-never stored in this repository).
+The web page `smarthome.ruu-dev.com` (behind Cloudflare Access) is served entirely by
+the Cloudflare Worker `smarthome`, bound to the route `smarthome.ruu-dev.com/*`:
 
-`cloudflare/web-proxy/worker.js` is the source of truth for the Worker `smarthome`.
-It answers only for `smarthome.ruu-dev.com`, so the token is never added on the
-`workers.dev` or preview URLs, which are outside Cloudflare Access. Deploy it either
-by pasting the file into Edit code in the dashboard, or with wrangler:
+- `public/index.html` is the htmx page, served as Workers static assets. It used to be
+  hosted on ConoHa WING.
+- `/api/*` is forwarded to `https://srv118.ruu-dev.com` with the `/api` prefix removed,
+  adding `X-Secret-Token` from the Worker secret `SMARTHOME_TOKEN` (never stored in
+  this repository).
+- Any other hostname gets `404`, so the token is never added on the `workers.dev` or
+  preview URLs, which are outside Cloudflare Access. `wrangler.toml` also turns those
+  URLs off.
+
+Deploy with wrangler (run `npx wrangler login` once first):
 
 ```bash
 cd cloudflare/web-proxy
 npx wrangler deploy
+npx wrangler secret put SMARTHOME_TOKEN   # only when the token changes
 ```
 
-`wrangler.toml` turns off the `workers.dev` and preview URLs and declares no routes,
-so the dashboard-managed binding to `smarthome.ruu-dev.com` is kept.
+`wrangler.toml` declares no routes, so the dashboard-managed route is kept.
 
 ## Scheduling API
 

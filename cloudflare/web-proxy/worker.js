@@ -1,7 +1,7 @@
 // Cloudflare Worker on smarthome.ruu-dev.com (behind Cloudflare Access).
 // Forwards /api/* to srv118.ruu-dev.com with the /api prefix removed and adds
-// X-Secret-Token from the Worker secret SMARTHOME_TOKEN. Other paths go to the
-// static htmx page on ConoHa WING unchanged.
+// X-Secret-Token from the Worker secret SMARTHOME_TOKEN. Other paths are served
+// from the static assets in ./public (the htmx page).
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -20,6 +20,6 @@ export default {
       upstream.headers.set('X-Secret-Token', env.SMARTHOME_TOKEN);
       return fetch(upstream);
     }
-    return fetch(request);
+    return env.ASSETS.fetch(request);
   }
 };
