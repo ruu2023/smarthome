@@ -14,6 +14,7 @@ SMARTHOME_TOKEN = os.environ.get("SMARTHOME_TOKEN", "")
 AVAILABLE_ENDPOINTS = [
     {"path": "/aircon/on", "description": "エアコンをオンにする(冷房26度固定)"},
     {"path": "/aircon/off", "description": "エアコンをオフにする"},
+    {"path": "/aircon/heat24", "description": "エアコンを暖房でオンにする(24度固定)"},
     {"path": "/light/on", "description": "照明をオンにする"},
     {"path": "/light/off", "description": "照明をオフにする"},
     {"path": "/light/brightness", "description": "照明の明るさを変更する。valueは0-100の整数(例: 50, 100)"},
@@ -73,9 +74,10 @@ def lambda_handler(event, context):
             "questions": {
             "aircon": {
                 "type": "choice",
-                "instructions": "ユーザーの発話で、エアコンをオンまたはオフにするよう明示的に指示していますか？エアコンへの指示がなければ none を選んでください。",
+                "instructions": "ユーザーの発話で、エアコンをオン（冷房または暖房）またはオフにするよう明示的に指示していますか？「暖房」「あたためて」「寒い」など暖房を求めていれば heat、それ以外でつける指示なら on を選んでください。エアコンへの指示がなければ none を選んでください。",
                 "criteria": {
-                    "on": "エアコンをつける",
+                    "on": "エアコンをつける（冷房、または暖房の指定がない）",
+                    "heat": "エアコンを暖房でつける",
                     "off": "エアコンを消す、停止する",
                     "none": "エアコンへの操作指示はない"
                 }
@@ -118,6 +120,8 @@ def lambda_handler(event, context):
 
             if action in ("on", "off"):
                 commands.append({"path": f"/{device}/{action}"})
+            elif device == "aircon" and action == "heat":
+                commands.append({"path": "/aircon/heat24"})
 
     except Exception as e:
         print(f"LLM error: {e}")
