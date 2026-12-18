@@ -58,6 +58,17 @@ required):
 ./scripts/deploy-lambda.sh
 ```
 
+## Web page proxy (`cloudflare/web-proxy`)
+
+The web page `smarthome.ruu-dev.com` (static htmx on ConoHa WING, behind Cloudflare
+Access) posts to `api/...`. A Cloudflare Worker on that hostname forwards `/api/*` to
+`https://srv118.ruu-dev.com` with the `/api` prefix removed and adds `X-Secret-Token`
+from the Worker secret `SMARTHOME_TOKEN` (set under Settings → Variables and Secrets;
+never stored in this repository).
+
+`cloudflare/web-proxy/worker.js` is the source of truth. The Worker is deployed from
+the Cloudflare dashboard: paste the file into Edit code and Deploy.
+
 ## Scheduling API
 
 Schedules use the `Asia/Tokyo` timezone by default and survive container restarts.
