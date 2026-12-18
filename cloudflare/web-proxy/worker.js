@@ -5,6 +5,11 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Only serve the Access-protected hostname. Any other hostname (workers.dev,
+    // preview URLs) bypasses Cloudflare Access and must never get the token.
+    if (url.hostname !== 'smarthome.ruu-dev.com') {
+      return new Response('Not found', { status: 404 });
+    }
     if (url.pathname.startsWith('/api/')) {
       if (!env.SMARTHOME_TOKEN) {
         return new Response('SMARTHOME_TOKEN not configured', { status: 500 });

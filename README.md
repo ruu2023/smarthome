@@ -66,8 +66,18 @@ Access) posts to `api/...`. A Cloudflare Worker on that hostname forwards `/api/
 from the Worker secret `SMARTHOME_TOKEN` (set under Settings → Variables and Secrets;
 never stored in this repository).
 
-`cloudflare/web-proxy/worker.js` is the source of truth. The Worker is deployed from
-the Cloudflare dashboard: paste the file into Edit code and Deploy.
+`cloudflare/web-proxy/worker.js` is the source of truth for the Worker `smarthome`.
+It answers only for `smarthome.ruu-dev.com`, so the token is never added on the
+`workers.dev` or preview URLs, which are outside Cloudflare Access. Deploy it either
+by pasting the file into Edit code in the dashboard, or with wrangler:
+
+```bash
+cd cloudflare/web-proxy
+npx wrangler deploy
+```
+
+`wrangler.toml` turns off the `workers.dev` and preview URLs and declares no routes,
+so the dashboard-managed binding to `smarthome.ruu-dev.com` is kept.
 
 ## Scheduling API
 

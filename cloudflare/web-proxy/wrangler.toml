@@ -1,0 +1,12 @@
+# Worker "smarthome" (smarthome.ruu2023.workers.dev), bound to smarthome.ruu-dev.com.
+# The route / custom domain is managed in the Cloudflare dashboard; wrangler leaves
+# it untouched because no routes are declared here.
+# The secret SMARTHOME_TOKEN is set with `wrangler secret put SMARTHOME_TOKEN`
+# or in the dashboard, never in this file.
+name = "smarthome"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# workers.dev and preview URLs are not behind Cloudflare Access.
+workers_dev = false
+preview_urls = false
