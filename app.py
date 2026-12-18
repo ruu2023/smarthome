@@ -6,6 +6,7 @@ from typing import Optional
 from flask import Flask, Response, request
 from dotenv import load_dotenv
 from scheduler_api import create_scheduler, register_scheduler_api
+from auth import register_token_auth
 
 # Meross SDK のインポート
 from meross_iot.http_api import MerossHttpClient
@@ -16,6 +17,7 @@ from meross_iot.model.enums import Namespace
 load_dotenv()
 
 app = Flask(__name__)
+register_token_auth(app)
 
 scheduler = create_scheduler()
 register_scheduler_api(app, scheduler)

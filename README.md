@@ -7,8 +7,8 @@ app port is bound to `127.0.0.1:4567` on the host.
 
 ## Deploy
 
-The server keeps its own untracked secrets: `.env` (containing `MEROSS_EMAIL` and
-`MEROSS_PASSWORD`) and `cloudflared/credentials.json` (tunnel credentials). The
+The server keeps its own untracked secrets: `.env` (containing `MEROSS_EMAIL`,
+`MEROSS_PASSWORD` and `SMARTHOME_TOKEN`) and `cloudflared/credentials.json` (tunnel credentials). The
 deploy script never copies or replaces those files.
 
 1. Commit and push the change to `origin/master`.
@@ -37,6 +37,13 @@ docker compose ps
 docker compose logs --tail=100 -f smart-home-app
 ```
 
+## Authentication
+
+Every endpoint except `/health` requires the `X-Secret-Token` header to match
+`SMARTHOME_TOKEN` from `.env`. Requests without it get `401`; if the server has no
+token configured, protected endpoints answer `503`. The same token is set as the
+`SMARTHOME_TOKEN` environment variable of the Alexa Lambda.
+
 ## Alexa Lambda (`lambda/alexa-controller`)
 
 The Alexa skill backend runs on AWS Lambda (`alexa-controller`, `ap-northeast-1`,
@@ -62,6 +69,7 @@ Create a daily schedule using standard five-field cron syntax:
 
 ```bash
 curl -X POST http://localhost:4567/schedules \
+  -H "X-Secret-Token: $SMARTHOME_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"id":"morning-light","action":"light_brightness","value":40,"cron":"0 7 * * *"}'
 ```
@@ -70,6 +78,7 @@ Create a one-time schedule. A timestamp without an offset is interpreted as Japa
 
 ```bash
 curl -X POST http://localhost:4567/schedules \
+  -H "X-Secret-Token: $SMARTHOME_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"action":"aircon_on","run_at":"2026-08-27T18:30:00+09:00"}'
 ```
@@ -77,6 +86,6 @@ curl -X POST http://localhost:4567/schedules \
 List or delete schedules:
 
 ```bash
-curl http://localhost:4567/schedules
-curl -X DELETE http://localhost:4567/schedules/morning-light
+curl -H "X-Secret-Token: $SMARTHOME_TOKEN" http://localhost:4567/schedules
+curl -X DELETE -H "X-Secret-Token: $SMARTHOME_TOKEN" http://localhost:4567/schedules/morning-light
 ```

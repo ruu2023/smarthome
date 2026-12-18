@@ -29,6 +29,11 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+if ! grep -Eq '^SMARTHOME_TOKEN=.+' .env; then
+  echo "Refusing to deploy: SMARTHOME_TOKEN is not set in $deploy_dir/.env." >&2
+  exit 1
+fi
+
 if [ ! -f cloudflared/credentials.json ]; then
   echo "Refusing to deploy: $deploy_dir/cloudflared/credentials.json is missing." >&2
   exit 1

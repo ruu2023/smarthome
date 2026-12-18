@@ -32,7 +32,10 @@ def execute_scheduled_action(action, value=None):
     path = ACTION_PATHS[action]
     body = urllib.parse.urlencode({"value": value}).encode() if value is not None else b""
     req = urllib.request.Request(
-        f"http://127.0.0.1:4567{path}", data=body, method="POST"
+        f"http://127.0.0.1:4567{path}",
+        data=body,
+        method="POST",
+        headers={"X-Secret-Token": os.environ.get("SMARTHOME_TOKEN", "")},
     )
     with urllib.request.urlopen(req, timeout=30) as response:
         if not 200 <= response.status < 300:
