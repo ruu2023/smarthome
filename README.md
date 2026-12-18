@@ -37,6 +37,20 @@ docker compose ps
 docker compose logs --tail=100 -f smart-home-app
 ```
 
+## Alexa Lambda (`lambda/alexa-controller`)
+
+The Alexa skill backend runs on AWS Lambda (`alexa-controller`, `ap-northeast-1`,
+Python 3.14). It turns the spoken command into calls to this API via
+`https://srv118.ruu-dev.com`.
+
+Secrets live only in the Lambda function's environment variables (`JEV_API_KEY`,
+`SMARTHOME_TOKEN`), never in this repository. To deploy the code (AWS CLI credentials
+required):
+
+```bash
+./scripts/deploy-lambda.sh
+```
+
 ## Scheduling API
 
 Schedules use the `Asia/Tokyo` timezone by default and survive container restarts.
