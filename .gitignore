@@ -15,3 +15,6 @@ __pycache__/
 # cloudflared tunnel credentials
 cloudflared/credentials.json
 .wrangler/
+
+# Homebridge
+homebridge/node_modules/

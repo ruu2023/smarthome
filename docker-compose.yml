@@ -30,5 +30,21 @@ services:
       smart-home-app:
         condition: service_healthy
 
+  homebridge:
+    build: ./homebridge
+    container_name: smart-home-homebridge
+    restart: always
+    network_mode: host   # HomeKit の機器検出 (mDNS) に必要。API へは 127.0.0.1:4567 で接続
+    environment:
+      SMARTHOME_TOKEN: ${SMARTHOME_TOKEN:?SMARTHOME_TOKEN is not set}
+      HOMEBRIDGE_BIND: ${HOMEBRIDGE_BIND:-wlp2s0}
+      TZ: Asia/Tokyo
+    volumes:
+      - homebridge-data:/data
+    depends_on:
+      smart-home-app:
+        condition: service_healthy
+
 volumes:
   scheduler-data:
+  homebridge-data:

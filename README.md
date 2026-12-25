@@ -113,3 +113,25 @@ List or delete schedules:
 curl -H "X-Secret-Token: $SMARTHOME_TOKEN" http://localhost:4567/schedules
 curl -X DELETE -H "X-Secret-Token: $SMARTHOME_TOKEN" http://localhost:4567/schedules/morning-light
 ```
+
+## Siri / HomeKit (Homebridge)
+
+The `homebridge` service exposes the light (on/off, brightness) and the air conditioner
+(cool 26 °C, heat 24 °C, off) to HomeKit. It runs on the host network, calls the API at
+`127.0.0.1:4567`, and reads `SMARTHOME_TOKEN` from `.env` through Compose.
+
+- The plugin is `homebridge/plugins/homebridge-smarthome-api`. Requests are sent one at a
+  time, and "off" is sent to the air conditioner twice.
+- The first start generates the bridge ID and setup code in the `homebridge-data` volume.
+  Keep that volume: deleting it means pairing again. The code is printed by
+  `docker logs smart-home-homebridge`.
+- The iPhone must be on the server's network (`192.168.0.0/24`), and the firewall must
+  allow TCP 51826 from it. Set `HOMEBRIDGE_BIND` in `.env` if the interface is not `wlp2s0`.
+- State is what HomeKit last sent; changes made elsewhere are not reflected.
+- Tests: `cd homebridge && npm test`
+
+Start or update only this service, without touching the API container:
+
+```bash
+docker compose up -d --build --no-deps homebridge
+```

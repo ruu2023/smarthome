@@ -1,0 +1,10 @@
+{
+  "name": "homebridge-smarthome-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Expose the smarthome REST API to HomeKit",
+  "type": "module",
+  "main": "index.js",
+  "keywords": ["homebridge-plugin"],
+  "engines": { "homebridge": "^2.0.0", "node": ">=22" }
+}

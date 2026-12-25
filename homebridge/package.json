@@ -1,0 +1,8 @@
+{
+  "name": "smarthome-homebridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node start.js", "test": "node --test" },
+  "dependencies": { "homebridge": "2.6.0" }
+}
