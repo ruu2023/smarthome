@@ -1,5 +1,4 @@
-"""照明 API のテスト。Meross には接続せず、偽の機器を使う。"""
-import asyncio
+"""照明とエアコンの API のテスト。照明は偽物（conftest.py）、RM4 への送信は記録だけにする。"""
 import importlib.util
 import threading
 import time
@@ -8,130 +7,47 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import dotenv
-import meross_iot.device_factory
-import meross_iot.http_api
-import meross_iot.manager
 import pytest
+from conftest import FAKE_KEY
 
 APP_PATH = Path(__file__).resolve().parent.parent / "app.py"
 HEADERS = {"X-Secret-Token": "test-token"}
-
-
-class EmptyMessageError(Exception):
-    def __str__(self):
-        return ""
-
-
-class FakeLight:
-    name = "fake"
-    uuid = "fake-uuid"
-
-    def __init__(self):
-        self.started = []
-        self.finished = []
-        self.active = 0
-        self.max_active = 0
-        self.hang_on = set()
-        self.error = None
-        self.delay = 0.02
-        self.background_done = threading.Event()
-
-    async def _command(self, name):
-        self.started.append(name)
-        self.active += 1
-        self.max_active = max(self.max_active, self.active)
-        try:
-            if self.error:
-                raise self.error
-            if name in self.hang_on:
-                await asyncio.Event().wait()
-            await asyncio.sleep(self.delay)
-            self.finished.append(name)
-        finally:
-            self.active -= 1
-
-    async def async_turn_on(self, channel=0):
-        await self._command("on")
-
-    async def async_turn_off(self, channel=0):
-        # meross_iot が接続直後に始める裏の処理の代わり
-        async def background():
-            await asyncio.sleep(0.05)
-            self.background_done.set()
-
-        self._background = asyncio.ensure_future(background())
-        await self._command("off")
-
-    async def async_set_light_color(self, channel=0, luminance=None, temperature=None):
-        if luminance is not None:
-            await self._command(f"brightness={luminance}")
-        else:
-            await self._command(f"temperature={temperature}")
+FAKE_RM4_IP = "192.0.2.10"  # 説明用に予約された、実在しない IP
 
 
 @pytest.fixture()
-def env(monkeypatch):
-    """接続に使う部品をすべて偽物に替えてから app.py を読み込む。"""
-    light = FakeLight()
-    init_gate = threading.Event()
-
-    class FakeHttpClient:
-        @classmethod
-        async def async_from_user_password(cls, **kwargs):
-            while not init_gate.is_set():
-                await asyncio.sleep(0.005)
-            return cls()
-
-        async def async_list_devices(self):
-            return [SimpleNamespace(device_type="msl210")]
-
-    class FakeManager:
-        def __init__(self, http_client):
-            self.devices = []
-            self._device_registry = SimpleNamespace(enroll_device=self.devices.append)
-
-        async def async_init(self):
-            pass
-
-        def find_devices(self, device_type):
-            return list(self.devices)
-
+def env(monkeypatch, fake_light):
+    """機器の設定を偽物に向けてから app.py を読み込む。"""
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *args, **kwargs: False)
-    monkeypatch.setattr(meross_iot.http_api, "MerossHttpClient", FakeHttpClient)
-    monkeypatch.setattr(meross_iot.manager, "MerossManager", FakeManager)
-    monkeypatch.setattr(
-        meross_iot.device_factory, "build_meross_device_from_abilities", lambda **kwargs: light
-    )
     monkeypatch.setenv("SMARTHOME_TOKEN", HEADERS["X-Secret-Token"])
     monkeypatch.setenv("SCHEDULER_DATABASE_URL", "sqlite:///:memory:")
+    monkeypatch.setenv("LIGHT_IP", fake_light.address)
+    monkeypatch.setenv("MEROSS_KEY", FAKE_KEY)
+    monkeypatch.setenv("RM4_IP", FAKE_RM4_IP)
 
     spec = importlib.util.spec_from_file_location("app_under_test", APP_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
+    rm4 = SimpleNamespace(calls=[], returncode=0)
+
+    def fake_run(*args, **kwargs):
+        rm4.calls.append((args, kwargs))
+        return SimpleNamespace(returncode=rm4.returncode)
+
+    monkeypatch.setattr(module, "subprocess", SimpleNamespace(run=fake_run))
+
     def post(path, value=None):
         body = {} if value is None else {"value": value}
         return module.app.test_client().post(path, json=body, headers=HEADERS)
 
-    def finish_init():
-        init_gate.set()
-        deadline = time.monotonic() + 5
-        while not module._meross_initialized:
-            assert time.monotonic() < deadline, "初期化が終わらない"
-            time.sleep(0.005)
+    def get(path):
+        return module.app.test_client().get(path, headers=HEADERS)
 
-    yield SimpleNamespace(module=module, light=light, post=post, finish_init=finish_init)
+    yield SimpleNamespace(module=module, light=fake_light, rm4=rm4, post=post, get=get)
 
-    finish_init()
     module.scheduler.shutdown()
-    if module._meross_loop.is_running():
-        async def cancel_background():
-            for task in asyncio.all_tasks() - {asyncio.current_task()}:
-                task.cancel()
-
-        asyncio.run_coroutine_threadsafe(cancel_background(), module._meross_loop).result(timeout=5)
-        module._meross_loop.call_soon_threadsafe(module._meross_loop.stop)
-    module.init_thread.join(timeout=5)
+    module._light_worker.shutdown()
 
 
 def wait_until(condition):
@@ -141,17 +57,12 @@ def wait_until(condition):
         time.sleep(0.005)
 
 
-def test_returns_202_while_initializing(env):
-    for path, value in [("/light/on", None), ("/light/off", None),
-                        ("/light/brightness", 50), ("/light/temperature", 50)]:
-        response = env.post(path, value)
-        assert response.status_code == 202
-        assert response.get_data(as_text=True) == "Merossを初期化中です。もう一度お試しください。"
-    assert env.light.started == []
+def brightness_values(light):
+    return [payload["light"]["luminance"] for payload in light.payloads]
 
 
+# ==================== 照明 ====================
 def test_success_responses(env):
-    env.finish_init()
     for path, value, text in [
         ("/light/on", None, "電気をつけました"),
         ("/light/off", None, "電気を消しました"),
@@ -160,11 +71,50 @@ def test_success_responses(env):
     ]:
         response = env.post(path, value)
         assert (response.status_code, response.get_data(as_text=True)) == (200, text)
-    assert env.light.finished == ["on", "off", "brightness=40", "temperature=60"]
+    assert env.light.payloads == [
+        {"togglex": {"channel": 0, "onoff": 1}},
+        {"togglex": {"channel": 0, "onoff": 0}},
+        {"light": {"channel": 0, "capacity": 4, "luminance": 40, "gradual": 0}},
+        {"light": {"channel": 0, "capacity": 2, "temperature": 60, "gradual": 0}},
+    ]
+
+
+def test_value_is_accepted_from_form_and_query(env):
+    # 操作画面と予約は form、Homebridge は JSON で送る
+    client = env.module.app.test_client()
+    assert client.post("/light/brightness", data={"value": "30"}, headers=HEADERS).status_code == 200
+    assert client.post("/light/brightness?value=31", headers=HEADERS).status_code == 200
+    assert brightness_values(env.light) == [30, 31]
+
+
+@pytest.mark.parametrize("path", ["/light/brightness", "/light/temperature"])
+@pytest.mark.parametrize("value, status", [(0, 400), (101, 400), (None, 500), ("abc", 500)])
+def test_invalid_value_is_not_sent(env, path, value, status):
+    assert env.post(path, value).status_code == status
+    assert env.light.messages == []
+
+
+def test_status(env):
+    env.post("/light/on")
+    response = env.get("/light/status")
+    assert response.status_code == 200
+    assert response.get_json() == {"name": "msl210", "uuid": "fake-uuid", "is_on": True}
+
+
+def test_error_reply_becomes_500(env):
+    env.light.error_code = 5009
+    for path, value in [("/light/on", None), ("/light/off", None),
+                        ("/light/brightness", 50), ("/light/temperature", 50)]:
+        response = env.post(path, value)
+        assert response.status_code == 500
+        assert response.get_data(as_text=True) == (
+            "照明の操作に失敗しました: 照明がエラーを返しました（エラー 5009）"
+        )
+    assert env.get("/light/status").status_code == 500
 
 
 def test_concurrent_commands_all_succeed_one_at_a_time(env):
-    env.finish_init()
+    env.light.delay = 0.02
     requests = [("/light/on", None), ("/light/off", None)]
     requests += [("/light/brightness", value) for value in range(1, 21)]
     requests += [("/light/temperature", value) for value in range(1, 11)]
@@ -178,12 +128,11 @@ def test_concurrent_commands_all_succeed_one_at_a_time(env):
         responses = list(pool.map(send, requests))
 
     assert [r.status_code for r in responses] == [200] * len(requests)
-    assert len(env.light.finished) == len(requests)
+    assert len(env.light.messages) == len(requests)
     assert env.light.max_active == 1
 
 
 def test_commands_run_in_arrival_order(env):
-    env.finish_init()
     env.light.delay = 0.1
     with ThreadPoolExecutor(10) as pool:
         futures = []
@@ -191,24 +140,21 @@ def test_commands_run_in_arrival_order(env):
             futures.append(pool.submit(env.post, "/light/brightness", value))
             time.sleep(0.03)  # 1件(0.1秒)より短い間隔で送り、待ち行列を作る
         assert [f.result().status_code for f in futures] == [200] * 10
-    assert env.light.finished == [f"brightness={value}" for value in range(1, 11)]
+    assert brightness_values(env.light) == list(range(1, 11))
 
 
-def test_background_work_progresses_between_commands(env):
-    env.finish_init()
-    assert env.post("/light/off").status_code == 200
-    # 次のリクエストを送らなくても裏の処理が終わる
-    assert env.light.background_done.wait(timeout=2)
+def test_time_limits_are_shorter_than_homebridge(env):
+    # Homebridge は 8 秒で待つのをやめる
+    assert env.module.LIGHT_COMMAND_TIMEOUT < env.module.LIGHT_TOTAL_TIMEOUT < 8
 
 
 def test_next_command_works_after_timeout(env, monkeypatch):
-    env.finish_init()
     monkeypatch.setattr(env.module, "LIGHT_COMMAND_TIMEOUT", 0.2)
-    env.light.hang_on.add("on")
+    env.light.hang_next = True
 
     with ThreadPoolExecutor(2) as pool:
         stuck = pool.submit(env.post, "/light/on")
-        wait_until(lambda: env.light.started == ["on"])
+        wait_until(lambda: len(env.light.messages) == 1)
         queued = pool.submit(env.post, "/light/brightness", 30)
 
     assert stuck.result().status_code == 500
@@ -216,36 +162,87 @@ def test_next_command_works_after_timeout(env, monkeypatch):
     assert "0.2秒" in stuck.result().get_data(as_text=True)
     assert queued.result().status_code == 200
     assert env.post("/light/off").status_code == 200
-    assert env.light.max_active == 1
 
 
 def test_command_waiting_too_long_is_not_sent(env, monkeypatch):
-    env.finish_init()
-    monkeypatch.setattr(env.module, "LIGHT_COMMAND_TIMEOUT", 0.6)
     monkeypatch.setattr(env.module, "LIGHT_TOTAL_TIMEOUT", 0.3)
-    env.light.hang_on.add("on")
 
-    # 先の操作が順番を占有したまま、後の操作の合計時間が切れる状態を作る
-    blocker = asyncio.run_coroutine_threadsafe(
-        env.module._meross_lock.acquire(), env.module._meross_loop
-    )
-    blocker.result(timeout=2)
+    # 先の操作が照明の係をふさいだまま、後の操作の合計時間が切れる状態を作る
+    release = threading.Event()
+    blocker = env.module._light_worker.submit(release.wait, 5)
     response = env.post("/light/brightness", 30)
     assert response.status_code == 500
     assert "この操作は送っていません" in response.get_data(as_text=True)
-    env.module._meross_loop.call_soon_threadsafe(env.module._meross_lock.release)
+    release.set()
+    blocker.result(timeout=2)
 
-    # 実行中の操作が合計時間を超えた場合も取り消され、次の操作が動く
-    response = env.post("/light/on")
-    assert response.status_code == 500
-    assert "操作が終わりませんでした" in response.get_data(as_text=True)
+    # 取り消した操作は、係が空いた後も送られない
     assert env.post("/light/off").status_code == 200
-    assert env.light.started == ["on", "off"]
+    assert env.light.payloads == [{"togglex": {"channel": 0, "onoff": 0}}]
 
 
-def test_error_with_empty_message_is_described(env):
-    env.finish_init()
-    env.light.error = EmptyMessageError()
+def test_waiting_time_counts_toward_total(env, monkeypatch):
+    # 1件の上限が長くても、順番待ちを含めた合計で打ち切る
+    monkeypatch.setattr(env.module, "LIGHT_TOTAL_TIMEOUT", 0.6)
+    blocker = env.module._light_worker.submit(time.sleep, 0.3)
+    env.light.hang_next = True
+    started = time.monotonic()
     response = env.post("/light/on")
+    assert time.monotonic() - started < 1
     assert response.status_code == 500
-    assert response.get_data(as_text=True) == "照明の操作に失敗しました: EmptyMessageError"
+    assert "時間切れ" in response.get_data(as_text=True)
+    blocker.result(timeout=2)
+    assert env.post("/light/off").status_code == 200
+
+
+# ==================== エアコン ====================
+def test_aircon_passes_ip_as_one_argument(env, monkeypatch):
+    # 記号が混ざっていても、シェルの命令として解釈されない
+    monkeypatch.setenv("RM4_IP", "192.0.2.10; echo bad")
+    for path, signal, text in [
+        ("/aircon/on", env.module.HEX_ON, "エアコンをオンにしました（冷房26度）"),
+        ("/aircon/off", env.module.HEX_OFF, "エアコンを停止しました"),
+        ("/aircon/heat24", env.module.HEX_HEAT_24, "エアコンをオンにしました（暖房24度）"),
+    ]:
+        response = env.post(path)
+        assert (response.status_code, response.get_data(as_text=True)) == (200, text)
+        args, kwargs = env.rm4.calls[-1]
+        assert args == (["python3", "rm4_client.py", "send", "192.0.2.10; echo bad", signal],)
+        assert not kwargs.get("shell")
+
+
+def test_aircon_failure_response(env):
+    env.rm4.returncode = 1
+    response = env.post("/aircon/on")
+    assert response.status_code == 500
+    assert response.get_data(as_text=True) == "RM4 miniへの送信に失敗しました"
+
+
+# ==================== 設定不足 ====================
+@pytest.mark.parametrize("missing", [["LIGHT_IP"], ["MEROSS_KEY"], ["LIGHT_IP", "MEROSS_KEY"]])
+def test_missing_light_settings_do_not_stop_aircon(env, monkeypatch, missing):
+    monkeypatch.delenv(missing[0])
+    for name in missing[1:]:
+        monkeypatch.setenv(name, " ")  # 空の値も、ないのと同じ
+
+    for response in [env.post("/light/on"), env.post("/light/brightness", 50), env.get("/light/status")]:
+        text = response.get_data(as_text=True)
+        assert response.status_code == 500
+        assert text.endswith(f"サーバーの設定が足りません: {', '.join(missing)}")
+        assert FAKE_KEY not in text and env.light.address not in text
+    assert env.light.messages == []
+
+    assert env.post("/aircon/on").status_code == 200
+
+
+def test_missing_rm4_ip_does_not_stop_light(env, monkeypatch):
+    monkeypatch.delenv("RM4_IP")
+    for path in ["/aircon/on", "/aircon/off", "/aircon/heat24"]:
+        response = env.post(path)
+        assert response.status_code == 500
+        assert response.get_data(as_text=True) == (
+            "RM4 miniへの送信に失敗しました: サーバーの設定が足りません: RM4_IP"
+        )
+    assert env.rm4.calls == []
+
+    assert env.post("/light/on").status_code == 200

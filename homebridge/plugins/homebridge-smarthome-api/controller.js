@@ -12,7 +12,7 @@ export function createApi({ baseUrl, token, fetchImpl = fetch, timeoutMs = 8000 
         body: JSON.stringify(value === undefined ? {} : { value }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      // 202 は「Meross 初期化中」で、操作は実行されていない
+      // API は操作できたときだけ 200 を返す
       if (response.status !== 200) {
         throw new Error(`${path}: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
       }
