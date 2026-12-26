@@ -9,6 +9,7 @@
 | `smarthome-homebridge` | HomeKit への橋渡し | 家の LAN の TCP 51826 | `homebridge-data`（ペアリング情報） |
 | `smarthome-web` | Caddy。操作画面と API への中継 | `127.0.0.1:8080` | なし |
 
+- 照明（Meross MSL210）とエアコンのリモコン（RM4 mini）には、API が家の LAN から直接命令を送ります。Meross のクラウドは使いません。
 - サービスの設定（Quadlet）は `deploy/podman/`、操作画面と Caddy の設定は `web/` にあります。
 - 外から使えるのは操作画面だけです。Tailscale に入っている端末にだけ見せます。
 - `cloudflare/`、`cloudflared/`、`lambda/`、`scripts/deploy-lambda.sh` は停止済み。片付け予定。
@@ -34,10 +35,18 @@
    `~/.config/smarthome/env`（API 用）:
 
    ```
-   MEROSS_EMAIL=...
-   MEROSS_PASSWORD=...
+   LIGHT_IP=192.168.0.51
+   MEROSS_KEY=...
+   RM4_IP=192.168.0.52
    SMARTHOME_TOKEN=...
    ```
+
+   | 名前 | 中身 |
+   | --- | --- |
+   | `LIGHT_IP` | 照明の IP |
+   | `MEROSS_KEY` | 照明への命令に署名するための鍵。取り方は「照明の鍵を取る」 |
+   | `RM4_IP` | RM4 mini の IP |
+   | `SMARTHOME_TOKEN` | API の合言葉 |
 
    `~/.config/smarthome/web.env`（操作画面用。`http://` やポートは付けない）:
 
@@ -73,7 +82,7 @@
 
 サーバーに SSH で入り、次の順に進みます。
 
-1. 変更や未追跡のファイルが残っていないか、鍵のファイル、`web.env`、podman secret があるかを見る。足りなければ理由を出して止まる
+1. 変更や未追跡のファイルが残っていないか、`env` に必要な4つの名前がそろっているか、`web.env`、podman secret があるかを見る。足りなければ理由を出して止まる
 2. `origin/master` を fast-forward だけで取り込む
 3. イメージを作り、Caddyfile を検査する。失敗したら、動いているサービスは再起動しない
 4. `deploy/podman/` の設定を `~/.config/containers/systemd/` に写し、`daemon-reload` して再起動する
@@ -94,6 +103,50 @@ curl http://127.0.0.1:4567/health
 ```
 
 起動と停止には `podman stop` ではなく `systemctl --user` を使います。
+
+## 照明とエアコンの操作のしくみ
+
+- 照明: `meross_lan.py` が `http://<照明の IP>/config` に JSON を送ります。`MEROSS_KEY` から作った署名を付け、照明はそれを見て命令を受けるか決めます。
+- エアコン: `rm4_client.py` が RM4 mini に赤外線の信号を渡します。
+- 照明の操作は1つずつ、来た順に送ります。待つのは1件 5 秒、順番待ちを含めて 7 秒までで、超えると `500` を返します。
+- 照明の設定が足りなくてもエアコンは動き、逆も同じです。足りない名前は、操作したときの返事とログに出ます。
+
+### 機器の IP が変わったとき
+
+サーバーで `~/.config/smarthome/env` の `LIGHT_IP` か `RM4_IP` の行を直し、API を再起動します。イメージの作り直しは要りません。
+
+```bash
+nano ~/.config/smarthome/env
+systemctl --user restart smarthome-api
+```
+
+ルーターで機器の IP を固定しておくと、変わらなくなります。
+
+### 照明の鍵を取る（1回だけ）
+
+鍵は Meross のアカウントから取ります。取った後は、メールもパスワードも要りません。
+サーバーで次を動かし、Meross アプリのメールとパスワードを入れると、鍵が `~/.config/smarthome/meross.key` に入ります（画面には出ません）。
+
+```bash
+podman run --rm -it -v ~/.config/smarthome:/out docker.io/library/python:3.11-slim sh -c '
+pip install -q meross-iot==0.4.10.4 && python -c "
+import asyncio, getpass, os
+from meross_iot.http_api import MerossHttpClient
+client = asyncio.run(MerossHttpClient.async_from_user_password(
+    api_base_url=\"https://iotx-eu.meross.com\",
+    email=input(\"メール: \"), password=getpass.getpass(\"パスワード: \")))
+os.umask(0o077)
+open(\"/out/meross.key\", \"w\").write(client.cloud_credentials.key)
+"'
+```
+
+`env` に `MEROSS_KEY` の行がなければ、画面に出さずに書き足します。
+
+```bash
+printf '\nMEROSS_KEY=%s\n' "$(tr -d '[:space:]' < ~/.config/smarthome/meross.key)" >> ~/.config/smarthome/env
+```
+
+操作の返事に「エラー 5001」と出たら、鍵が合っていません。鍵を取り直し、`env` の古い `MEROSS_KEY` の行を消してから書き足して、API を再起動します。
 
 ## 操作画面（`web/`）
 

@@ -51,8 +51,9 @@ main() {
     refuse "$deploy_dir has uncommitted changes or untracked files."
 
   [ -f "$config_dir/env" ] || refuse "$config_dir/env is missing."
-  for key in MEROSS_EMAIL MEROSS_PASSWORD SMARTHOME_TOKEN; do
-    grep -Eq "^$key=.+" "$config_dir/env" || refuse "$key is not set in $config_dir/env."
+  # 足りない名前だけを表示する。値は表示しない。
+  for key in LIGHT_IP MEROSS_KEY RM4_IP SMARTHOME_TOKEN; do
+    grep -Eq "^$key=.*[^[:space:]]" "$config_dir/env" || refuse "$key is not set in $config_dir/env."
   done
 
   [ -f "$config_dir/web.env" ] || refuse "$config_dir/web.env is missing."
