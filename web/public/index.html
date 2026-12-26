@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="ja">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+        />
+        <title>Smart Home</title>
+        <script src="htmx.min.js"></script>
+        <style>
+            * {
+                box-sizing: border-box;
+                -webkit-tap-highlight-color: transparent;
+            }
+            body {
+                margin: 0;
+                padding: 24px 16px 60px;
+                font-family:
+                    -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+                    sans-serif;
+                background: #f2f2f7;
+                color: #1c1c1e;
+            }
+            main {
+                max-width: 560px;
+                margin: 0 auto;
+            }
+            h1 {
+                font-size: 20px;
+                margin: 24px 0 12px;
+            }
+            h1:first-child {
+                margin-top: 0;
+            }
+            .card {
+                background: #fff;
+                border-radius: 16px;
+                padding: 16px;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+            }
+            .row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 12px;
+            }
+            button {
+                appearance: none;
+                border: none;
+                border-radius: 14px;
+                font-size: 18px;
+                font-weight: 600;
+                padding: 22px 0;
+                width: 100%;
+                transition: transform 0.05s ease;
+                cursor: pointer;
+            }
+            button:active {
+                transform: scale(0.96);
+            }
+            button:disabled {
+                cursor: wait;
+                opacity: 0.55;
+            }
+            .btn-on {
+                background: #ff9f0a;
+                color: #fff;
+            }
+            .btn-off {
+                background: #e5e5ea;
+                color: #1c1c1e;
+            }
+            .btn-cool {
+                background: #0a84ff;
+                color: #fff;
+            }
+            .btn-heat {
+                background: #ff453a;
+                color: #fff;
+            }
+            .row-3 {
+                grid-template-columns: 1fr 1fr 1fr;
+            }
+            .row-3 button {
+                font-size: 16px;
+            }
+            .btn-primary {
+                margin-top: 8px;
+                padding: 16px;
+                background: #007aff;
+                color: #fff;
+                font-size: 16px;
+            }
+            .btn-delete {
+                width: auto;
+                padding: 9px 12px;
+                border-radius: 10px;
+                background: #ff3b30;
+                color: #fff;
+                font-size: 13px;
+                white-space: nowrap;
+            }
+            .slider-wrap {
+                margin-top: 16px;
+            }
+            .slider-wrap label,
+            .field label {
+                display: block;
+                font-size: 14px;
+                color: #6e6e73;
+                margin-bottom: 8px;
+            }
+            input[type="range"] {
+                width: 100%;
+                height: 40px;
+            }
+            .field {
+                margin-bottom: 16px;
+            }
+            .field-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 12px;
+            }
+            select,
+            input[type="datetime-local"],
+            input[type="time"],
+            input[type="number"] {
+                appearance: none;
+                width: 100%;
+                min-height: 48px;
+                border: 1px solid #d1d1d6;
+                border-radius: 12px;
+                padding: 10px 12px;
+                background: #fff;
+                color: #1c1c1e;
+                font: inherit;
+                font-size: 16px;
+            }
+            .schedule-list {
+                display: grid;
+                gap: 10px;
+            }
+            .schedule-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 13px 0;
+                border-bottom: 1px solid #e5e5ea;
+            }
+            .schedule-item:last-child {
+                border-bottom: 0;
+            }
+            .schedule-title {
+                margin: 0 0 4px;
+                font-size: 16px;
+                font-weight: 600;
+            }
+            .schedule-detail,
+            .empty {
+                margin: 0;
+                color: #6e6e73;
+                font-size: 13px;
+                line-height: 1.5;
+            }
+            .empty {
+                padding: 12px 0;
+                text-align: center;
+            }
+            #result,
+            #schedule-result {
+                margin-top: 16px;
+                text-align: center;
+                font-size: 14px;
+                color: #6e6e73;
+                min-height: 20px;
+            }
+            .status-error {
+                color: #d70015 !important;
+            }
+            .status-success {
+                color: #248a3d !important;
+            }
+            [hidden] {
+                display: none !important;
+            }
+            @media (max-width: 380px) {
+                .field-grid {
+                    grid-template-columns: 1fr;
+                    gap: 0;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>エアコン</h1>
+            <div class="card">
+                <div class="row row-3">
+                    <button
+                        class="btn-cool"
+                        hx-post="api/aircon/on"
+                        hx-target="#result"
+                        hx-swap="innerHTML"
+                    >
+                        冷房 26℃
+                    </button>
+                    <button
+                        class="btn-heat"
+                        hx-post="api/aircon/heat24"
+                        hx-target="#result"
+                        hx-swap="innerHTML"
+                    >
+                        暖房 24℃
+                    </button>
+                    <button
+                        class="btn-off"
+                        hx-post="api/aircon/off"
+                        hx-target="#result"
+                        hx-swap="innerHTML"
+                    >
+                        オフ
+                    </button>
+                </div>
+            </div>
+
+            <h1>照明</h1>
+            <div class="card">
+                <div class="row">
+                    <button
+                        class="btn-on"
+                        hx-post="api/light/on"
+                        hx-target="#result"
+                        hx-swap="innerHTML"
+                    >
+                        オン
+                    </button>
+                    <button
+                        class="btn-off"
+                        hx-post="api/light/off"
+                        hx-target="#result"
+                        hx-swap="innerHTML"
+                    >
+                        オフ
+                    </button>
+                </div>
+                <div class="slider-wrap">
+                    <label for="brightness">明るさ</label>
+                    <input
+                        type="range"
+                        id="brightness"
+                        name="value"
+                        min="1"
+                        max="100"
+                        value="50"
+                        hx-post="api/light/brightness"
+                        hx-trigger="change"
+                        hx-target="#result"
+                        hx-swap="innerHTML"
+                    />
+                </div>
+                <div class="slider-wrap">
+                    <label for="temperature">色温度（暖色 ⟷ 寒色）</label>
+                    <input
+                        type="range"
+                        id="temperature"
+                        name="value"
+                        min="1"
+                        max="100"
+                        value="50"
+                        hx-post="api/light/temperature"
+                        hx-trigger="change"
+                        hx-target="#result"
+                        hx-swap="innerHTML"
+                    />
+                </div>
+            </div>
+
+            <div id="result" aria-live="polite"></div>
+
+            <h1>スケジュール</h1>
+            <form id="schedule-form" class="card">
+                <div class="field-grid">
+                    <div class="field">
+                        <label for="schedule-action">操作</label>
+                        <select id="schedule-action" required>
+                            <option value="light_on">照明をオン</option>
+                            <option value="light_off">照明をオフ</option>
+                            <option value="light_brightness">照明の明るさ</option>
+                            <option value="light_temperature">照明の色温度</option>
+                            <option value="aircon_on">エアコン冷房 26℃</option>
+                            <option value="aircon_heat24">エアコン暖房 24℃</option>
+                            <option value="aircon_off">エアコンをオフ</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="schedule-repeat">繰り返し</label>
+                        <select id="schedule-repeat" required>
+                            <option value="once">1回だけ</option>
+                            <option value="daily">毎日</option>
+                            <option value="weekdays">平日</option>
+                            <option value="weekends">週末</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="value-field" class="field" hidden>
+                    <label for="schedule-value">設定値（1〜100）</label>
+                    <input id="schedule-value" type="number" min="1" max="100" value="50" />
+                </div>
+
+                <div id="once-field" class="field">
+                    <label for="schedule-datetime">実行日時</label>
+                    <input id="schedule-datetime" type="datetime-local" required />
+                </div>
+
+                <div id="repeat-field" class="field" hidden>
+                    <label for="schedule-time">実行時刻</label>
+                    <input id="schedule-time" type="time" value="07:00" />
+                </div>
+
+                <button id="schedule-submit" class="btn-primary" type="submit">登録する</button>
+                <div id="schedule-result" role="status" aria-live="polite"></div>
+            </form>
+
+            <h1>登録済み</h1>
+            <div class="card">
+                <div id="schedule-list" class="schedule-list" aria-live="polite">
+                    <p class="empty">読み込み中…</p>
+                </div>
+            </div>
+        </main>
+
+        <script>
+            (() => {
+                const API_URL = "api/schedules";
+                const actionLabels = {
+                    light_on: "照明をオン",
+                    light_off: "照明をオフ",
+                    light_brightness: "照明の明るさ",
+                    light_temperature: "照明の色温度",
+                    aircon_on: "エアコン冷房 26℃",
+                    aircon_heat24: "エアコン暖房 24℃",
+                    aircon_off: "エアコンをオフ",
+                };
+                const valueActions = new Set(["light_brightness", "light_temperature"]);
+                const form = document.querySelector("#schedule-form");
+                const actionInput = document.querySelector("#schedule-action");
+                const repeatInput = document.querySelector("#schedule-repeat");
+                const valueField = document.querySelector("#value-field");
+                const valueInput = document.querySelector("#schedule-value");
+                const onceField = document.querySelector("#once-field");
+                const datetimeInput = document.querySelector("#schedule-datetime");
+                const repeatField = document.querySelector("#repeat-field");
+                const timeInput = document.querySelector("#schedule-time");
+                const submitButton = document.querySelector("#schedule-submit");
+                const status = document.querySelector("#schedule-result");
+                const list = document.querySelector("#schedule-list");
+
+                function setInitialDate() {
+                    const date = new Date(Date.now() + 60 * 60 * 1000);
+                    date.setMinutes(Math.ceil(date.getMinutes() / 5) * 5, 0, 0);
+                    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+                    datetimeInput.value = local.toISOString().slice(0, 16);
+                    datetimeInput.min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+                        .toISOString()
+                        .slice(0, 16);
+                }
+
+                function updateFields() {
+                    const needsValue = valueActions.has(actionInput.value);
+                    const repeats = repeatInput.value !== "once";
+                    valueField.hidden = !needsValue;
+                    valueInput.required = needsValue;
+                    onceField.hidden = repeats;
+                    datetimeInput.required = !repeats;
+                    repeatField.hidden = !repeats;
+                    timeInput.required = repeats;
+                }
+
+                function showStatus(message, type = "") {
+                    status.textContent = message;
+                    status.className = type ? `status-${type}` : "";
+                }
+
+                async function readJson(response) {
+                    const text = await response.text();
+                    if (!text) return null;
+                    try {
+                        return JSON.parse(text);
+                    } catch {
+                        return { error: text };
+                    }
+                }
+
+                function makePayload() {
+                    const payload = { action: actionInput.value };
+                    if (valueActions.has(actionInput.value)) {
+                        payload.value = Number(valueInput.value);
+                    }
+
+                    if (repeatInput.value === "once") {
+                        const date = new Date(datetimeInput.value);
+                        if (Number.isNaN(date.getTime()) || date <= new Date()) {
+                            throw new Error("未来の実行日時を指定してください");
+                        }
+                        payload.run_at = date.toISOString();
+                    } else {
+                        const [hour, minute] = timeInput.value.split(":");
+                        const days = {
+                            daily: "*",
+                            weekdays: "mon-fri",
+                            weekends: "sat,sun",
+                        }[repeatInput.value];
+                        payload.cron = `${Number(minute)} ${Number(hour)} * * ${days}`;
+                    }
+                    return payload;
+                }
+
+                function formatNextRun(value) {
+                    if (!value) return "次回実行なし";
+                    return new Intl.DateTimeFormat("ja-JP", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                    }).format(new Date(value));
+                }
+
+                function renderSchedules(schedules) {
+                    list.replaceChildren();
+                    if (!schedules.length) {
+                        const empty = document.createElement("p");
+                        empty.className = "empty";
+                        empty.textContent = "登録済みのスケジュールはありません";
+                        list.append(empty);
+                        return;
+                    }
+
+                    for (const schedule of schedules) {
+                        const item = document.createElement("div");
+                        item.className = "schedule-item";
+                        const text = document.createElement("div");
+                        const title = document.createElement("p");
+                        title.className = "schedule-title";
+                        title.textContent = actionLabels[schedule.action] || schedule.action;
+                        if (schedule.value != null) title.textContent += `：${schedule.value}`;
+                        const detail = document.createElement("p");
+                        detail.className = "schedule-detail";
+                        detail.textContent = formatNextRun(schedule.next_run_at);
+                        const deleteButton = document.createElement("button");
+                        deleteButton.className = "btn-delete";
+                        deleteButton.type = "button";
+                        deleteButton.textContent = "削除";
+                        deleteButton.dataset.scheduleId = schedule.id;
+                        text.append(title, detail);
+                        item.append(text, deleteButton);
+                        list.append(item);
+                    }
+                }
+
+                async function loadSchedules() {
+                    try {
+                        const response = await fetch(API_URL, { headers: { Accept: "application/json" } });
+                        const data = await readJson(response);
+                        if (!response.ok) throw new Error(data?.error || `取得に失敗しました (${response.status})`);
+                        renderSchedules(data);
+                    } catch (error) {
+                        list.replaceChildren();
+                        const message = document.createElement("p");
+                        message.className = "empty status-error";
+                        message.textContent = error.message;
+                        list.append(message);
+                    }
+                }
+
+                form.addEventListener("submit", async (event) => {
+                    event.preventDefault();
+                    submitButton.disabled = true;
+                    showStatus("登録中…");
+                    try {
+                        const response = await fetch(API_URL, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", Accept: "application/json" },
+                            body: JSON.stringify(makePayload()),
+                        });
+                        const data = await readJson(response);
+                        if (!response.ok) throw new Error(data?.error || `登録に失敗しました (${response.status})`);
+                        showStatus("スケジュールを登録しました", "success");
+                        await loadSchedules();
+                    } catch (error) {
+                        showStatus(error.message, "error");
+                    } finally {
+                        submitButton.disabled = false;
+                    }
+                });
+
+                list.addEventListener("click", async (event) => {
+                    const button = event.target.closest("[data-schedule-id]");
+                    if (!button) return;
+                    button.disabled = true;
+                    showStatus("削除中…");
+                    try {
+                        const response = await fetch(`${API_URL}/${encodeURIComponent(button.dataset.scheduleId)}`, {
+                            method: "DELETE",
+                        });
+                        const data = await readJson(response);
+                        if (!response.ok) throw new Error(data?.error || `削除に失敗しました (${response.status})`);
+                        showStatus("スケジュールを削除しました", "success");
+                        await loadSchedules();
+                    } catch (error) {
+                        showStatus(error.message, "error");
+                        button.disabled = false;
+                    }
+                });
+
+                actionInput.addEventListener("change", updateFields);
+                repeatInput.addEventListener("change", updateFields);
+                setInitialDate();
+                updateFields();
+                loadSchedules();
+            })();
+        </script>
+    </body>
+</html>

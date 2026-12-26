@@ -1,0 +1,18 @@
+[Unit]
+Description=Smart home API
+
+[Container]
+Image=localhost/smarthome-api:latest
+ContainerName=smarthome-api
+EnvironmentFile=%h/.config/smarthome/env
+Environment=TZ=Asia/Tokyo
+Volume=smarthome-data:/data
+PublishPort=127.0.0.1:4567:4567
+RunInit=true
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+

@@ -1,0 +1,20 @@
+[Unit]
+Description=Homebridge for smart home
+Wants=smarthome-api.service
+After=smarthome-api.service
+
+[Container]
+Image=localhost/smarthome-homebridge:latest
+ContainerName=smarthome-homebridge
+Network=host
+Secret=smarthome-token,type=env,target=SMARTHOME_TOKEN
+Environment=HOMEBRIDGE_BIND=wlp2s0
+Environment=TZ=Asia/Tokyo
+Volume=homebridge-data:/data
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+
