@@ -1,0 +1,19 @@
+[Unit]
+Description=Smart home web page
+Wants=smarthome-api.service
+After=smarthome-api.service
+
+[Container]
+Image=docker.io/library/caddy:2-alpine
+ContainerName=smarthome-web
+Network=host
+EnvironmentFile=%h/.config/smarthome/web.env
+Secret=smarthome-token,type=env,target=SMARTHOME_TOKEN
+Volume=%h/Projects/smarthome/web/Caddyfile:/etc/caddy/Caddyfile:ro
+Volume=%h/Projects/smarthome/web/public:/srv:ro
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

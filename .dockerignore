@@ -13,3 +13,17 @@ requirements-dev.txt
 README.md
 
 homebridge
+
+cloudflared
+cloudflare
+lambda
+scripts
+.devcontainer
+.venv
+data
+web
+deploy
+Dockerfile
+mise.toml
+AGENTS.md
+CLAUDE.md

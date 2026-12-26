@@ -10,6 +10,11 @@ SCHEDULER_TIMEZONE = "Asia/Tokyo"
 description = "Install Python dependencies into .venv"
 run = "pip install -r requirements-dev.txt"
 
+[tasks.lock]
+description = "Regenerate requirements.lock (add --upgrade to move to newer versions)"
+tools = { uv = "0.12" }
+run = "uv pip compile requirements.txt --universal --python-version 3.11 --custom-compile-command 'mise run lock' --quiet --output-file requirements.lock"
+
 [tasks.start]
 description = "Run the Flask app on port 4567"
 run = "python app.py"

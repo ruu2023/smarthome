@@ -1,0 +1,35 @@
+# SITE_HOST は Tailscale での名前（ポートなし）。サーバーの ~/.config/smarthome/web.env に書く。
+# 名前をサイトのアドレスに書くと、SITE_HOST が空のとき「どの名前でも受ける」設定に
+# なってしまう。そのため host の条件で判定し、空なら localhost だけが残るようにしている。
+{
+	admin off
+	auto_https off
+}
+
+http://:8080 {
+	bind 127.0.0.1
+
+	@unknown_host not host localhost {$SITE_HOST}
+	handle @unknown_host {
+		respond "Not found" 404
+	}
+
+	handle_path /api/* {
+		# ほかのサイトを開いたブラウザから家電を操作されないようにする
+		@other_site {
+			header Origin *
+			not header Origin http://{$SITE_HOST}:8080
+			not header Origin http://localhost:8080
+		}
+		respond @other_site "Forbidden" 403
+
+		reverse_proxy 127.0.0.1:4567 {
+			header_up X-Secret-Token {env.SMARTHOME_TOKEN}
+		}
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}
