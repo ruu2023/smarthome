@@ -1,6 +1,7 @@
 import os
 import subprocess
 import asyncio
+import concurrent.futures
 import threading
 from typing import Optional
 from flask import Flask, Response, request
@@ -57,15 +58,23 @@ _http_client: Optional[MerossHttpClient] = None
 _manager: Optional[MerossManager] = None
 _meross_initialized = False
 _meross_loop = None
+_meross_lock: Optional[asyncio.Lock] = None
+
+# 照明操作の時間の上限(秒)。Homebridge は 8 秒、予約は 30 秒で待つのをやめるため、
+# 順番待ちを含めた合計を 8 秒より短くする。1件の上限はさらに短くし、応答のない操作が
+# あっても、待っている次の操作に時間が残るようにする。
+LIGHT_COMMAND_TIMEOUT = 5.0
+LIGHT_TOTAL_TIMEOUT = 7.0
 
 # ==================== バックグラウンドでのMeross初期化 ====================
 def _background_init_meross():
-    global _http_client, _manager, _meross_initialized, _meross_loop
+    global _http_client, _manager, _meross_initialized, _meross_loop, _meross_lock
     print("Background initializing Meross Manager...")
 
     # このバックグラウンドスレッド専用のイベントループを作成してセット
     _meross_loop = asyncio.new_event_loop()
     asyncio.set_event_loop(_meross_loop)
+    _meross_lock = asyncio.Lock()
 
     async def _init():
         global _http_client, _manager
@@ -90,6 +99,11 @@ def _background_init_meross():
         print("Meross Manager initialized successfully in background!")
     except Exception as e:
         print(f"Failed to initialize Meross Manager in background: {e}")
+        return
+
+    # 機器の検出や再接続などの裏の処理が操作の合間にも進むよう、このスレッドでループを動かし続ける。
+    # 他のスレッドからループを直接動かさず、_run_light_command() で処理を渡すこと。
+    _meross_loop.run_forever()
 
 # Flask起動時（正確にはこのスクリプトが読み込まれた時）に別スレッドで初期化を開始
 init_thread = threading.Thread(target=_background_init_meross, daemon=True)
@@ -103,6 +117,50 @@ def _get_light(channel: int = 0):
     if not devices:
         raise RuntimeError("No MSL210 found")
     return devices[0], channel
+
+
+class LightTimeoutError(Exception):
+    """照明の操作が時間の上限を超えた"""
+
+
+def _run_light_command(command):
+    """command(dev, ch) が返すコルーチンを Meross 用ループで実行し、終わるまで待つ。
+
+    asyncio.Lock は待った順に取得できるので、同時に来た操作は1つずつ、来た順に送られる。
+    """
+    if _meross_loop is None:
+        raise RuntimeError("Meross loop is missing")
+    started = False
+
+    async def _execute():
+        nonlocal started
+        async with _meross_lock:
+            started = True
+            dev, ch = _get_light()
+            try:
+                await asyncio.wait_for(command(dev, ch), LIGHT_COMMAND_TIMEOUT)
+            except asyncio.TimeoutError:
+                raise LightTimeoutError(
+                    f"時間切れ: 照明から{LIGHT_COMMAND_TIMEOUT:g}秒以内に応答がありませんでした"
+                ) from None
+
+    future = asyncio.run_coroutine_threadsafe(_execute(), _meross_loop)
+    try:
+        return future.result(timeout=LIGHT_TOTAL_TIMEOUT)
+    except concurrent.futures.TimeoutError:
+        if not future.cancel():
+            # 取り消す直前に終わっていた
+            return future.result()
+        if started:
+            reason = "操作が終わりませんでした"
+        else:
+            reason = "前の操作が終わらず、この操作は送っていません"
+        raise LightTimeoutError(f"時間切れ: {LIGHT_TOTAL_TIMEOUT:g}秒以内に{reason}") from None
+
+
+def _describe_error(e: Exception) -> str:
+    """meross_iot の例外には文字が空のものがあるため、その場合は例外の種類を返す"""
+    return str(e) or type(e).__name__
 
 
 def _get_value_from_request(default: Optional[int] = None) -> int:
@@ -131,15 +189,11 @@ def light_on():
         return "Merossを初期化中です。もう一度お試しください。", 202
 
     try:
-        if _meross_loop is None:
-            raise RuntimeError("Meross loop is missing")
-
-        dev, ch = _get_light()
-        _meross_loop.run_until_complete(dev.async_turn_on(channel=ch))
+        _run_light_command(lambda dev, ch: dev.async_turn_on(channel=ch))
         return "電気をつけました"
     except Exception as e:
-        print(f"Error in light_on: {e}")
-        return f"照明の操作に失敗しました: {e}", 500
+        print(f"Error in light_on: {_describe_error(e)}")
+        return f"照明の操作に失敗しました: {_describe_error(e)}", 500
 
 @app.route('/light/off', methods=['POST'])
 def light_off():
@@ -148,15 +202,11 @@ def light_off():
         return "Merossを初期化中です。もう一度お試しください。", 202
 
     try:
-        if _meross_loop is None:
-            raise RuntimeError("Meross loop is missing")
-
-        dev, ch = _get_light()
-        _meross_loop.run_until_complete(dev.async_turn_off(channel=ch))
+        _run_light_command(lambda dev, ch: dev.async_turn_off(channel=ch))
         return "電気を消しました"
     except Exception as e:
-        print(f"Error in light_off: {e}")
-        return f"照明の操作に失敗しました: {e}", 500
+        print(f"Error in light_off: {_describe_error(e)}")
+        return f"照明の操作に失敗しました: {_describe_error(e)}", 500
 
 
 
@@ -170,17 +220,12 @@ def light_brightness():
         if not 1 <= value <= 100:
             return f"value は 1-100 で指定してください", 400
 
-        dev, ch = _get_light()
-
-        # run_coroutine_threadsafe だと、このループを駆動するスレッドが他にいない限り
-        # キューに積まれたまま実行されない。light_on/light_off と同じく、リクエストスレッドで
-        # 直接 run_until_complete してループを駆動する。
-        _meross_loop.run_until_complete(dev.async_set_light_color(channel=ch, luminance=value))
+        _run_light_command(lambda dev, ch: dev.async_set_light_color(channel=ch, luminance=value))
 
         return f"明るさを{value}に変更しました"
     except Exception as e:
-        print(f"Error in light_brightness: {e}")
-        return f"照明の操作に失敗しました: {e}", 500
+        print(f"Error in light_brightness: {_describe_error(e)}")
+        return f"照明の操作に失敗しました: {_describe_error(e)}", 500
 
 
 @app.route('/light/temperature', methods=['POST'])
@@ -191,19 +236,15 @@ def light_temperature():
         return "Merossを初期化中です。もう一度お試しください。", 202
 
     try:
-        if _meross_loop is None:
-            raise RuntimeError("Meross loop is missing")
-
         value = _get_value_from_request()
         if not 1 <= value <= 100:
             return f"value は 1-100 で指定してください（受信値: {value}）", 400
 
-        dev, ch = _get_light()
-        _meross_loop.run_until_complete(dev.async_set_light_color(channel=ch, temperature=value))
+        _run_light_command(lambda dev, ch: dev.async_set_light_color(channel=ch, temperature=value))
         return f"色温度を{value}に変更しました"
     except Exception as e:
-        print(f"Error in light_temperature: {e}")
-        return f"照明の操作に失敗しました: {e}", 500
+        print(f"Error in light_temperature: {_describe_error(e)}")
+        return f"照明の操作に失敗しました: {_describe_error(e)}", 500
 
 
 @app.route('/light/status', methods=['GET'])
